@@ -274,27 +274,138 @@ struct MirrorRitualPuzzleView: View {
 
     var body: some View {
         MysteryModalShell(title: "Тріснуте дзеркало", subtitle: "Ритуал переходу в Задзеркалля", store: store) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(
-                        store.mirrorCandleLit
-                            ? LinearGradient(colors: [Color(hex: 0x1E3A8A), Color(hex: 0x090D1A)], startPoint: .top, endPoint: .bottom)
-                            : LinearGradient(colors: [Color(hex: 0x1E293B), Color(hex: 0x0F172A)], startPoint: .top, endPoint: .bottom)
-                    )
-                    .frame(height: 155)
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(hex: 0xB88A44), lineWidth: 3))
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
 
-                VStack(spacing: 8) {
-                    Image(systemName: store.mirrorCandleLit ? "sparkles" : "eye.slash.fill")
-                        .font(.system(size: 40))
-                        .foregroundColor(store.mirrorCandleLit ? Color(hex: 0x7DD3FC) : Color.white.opacity(0.35))
-                    Text(ritualDescription)
-                        .font(.system(size: 13, weight: .semibold, design: .serif))
-                        .foregroundColor(Color(hex: 0xE8DFCC))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 14)
+                Canvas { ctx, size in
+                    let w = size.width
+                    let h = size.height
+                    let cx = w * 0.5
+
+                    // Dark parlor wall behind mirror
+                    ctx.fill(Path(CGRect(x: 0, y: 0, width: w, height: h)), with: .color(Color(hex: 0x101319)))
+
+                    // Gothic pointed-arch mirror glass silhouette
+                    let mRect = CGRect(x: cx - 72, y: 12, width: 144, height: h - 38)
+                    var arch = Path()
+                    arch.move(to: CGPoint(x: mRect.minX, y: mRect.maxY))
+                    arch.addLine(to: CGPoint(x: mRect.minX, y: mRect.minY + 46))
+                    arch.addQuadCurve(to: CGPoint(x: cx, y: mRect.minY), control: CGPoint(x: mRect.minX + 6, y: mRect.minY + 10))
+                    arch.addQuadCurve(to: CGPoint(x: mRect.maxX, y: mRect.minY + 46), control: CGPoint(x: mRect.maxX - 6, y: mRect.minY + 10))
+                    arch.addLine(to: CGPoint(x: mRect.maxX, y: mRect.maxY))
+                    arch.closeSubpath()
+
+                    // Tarnished silvered glass or shimmering azure portal surface
+                    if store.mirrorCandleLit {
+                        ctx.fill(arch, with: .radialGradient(
+                            Gradient(colors: [Color(hex: 0x38BDF8, opacity: 0.55), Color(hex: 0x1E3A8A, opacity: 0.88), Color(hex: 0x070B19)]),
+                            center: CGPoint(x: cx, y: mRect.midY),
+                            startRadius: 6,
+                            endRadius: 96
+                        ))
+                        // Expanding occult water ripples across mirror surface
+                        for rIdx in 0..<3 {
+                            let prog = (t * 0.45 + Double(rIdx) * 0.33).truncatingRemainder(dividingBy: 1.0)
+                            let rad = CGFloat(14.0 + prog * 56.0)
+                            ctx.stroke(
+                                Path(ellipseIn: CGRect(x: cx - rad, y: mRect.midY - rad, width: rad * 2, height: rad * 2)),
+                                with: .color(Color(hex: 0x7DD3FC, opacity: (1.0 - prog) * 0.55)),
+                                lineWidth: 1.5
+                            )
+                        }
+                    } else {
+                        ctx.fill(arch, with: .linearGradient(
+                            Gradient(colors: [Color(hex: 0x334155), Color(hex: 0x1E293B), Color(hex: 0x0F172A)]),
+                            startPoint: CGPoint(x: mRect.minX, y: mRect.minY),
+                            endPoint: CGPoint(x: mRect.maxX, y: mRect.maxY)
+                        ))
+                    }
+
+                    // Ghostly shifting Black Raven silhouette emerging in the reflection
+                    let breathe = CGFloat(sin(t * 1.8) * 3.0)
+                    var raven = Path()
+                    raven.move(to: CGPoint(x: cx - 34, y: mRect.maxY - 6))
+                    raven.addQuadCurve(to: CGPoint(x: cx - 18, y: mRect.midY + 8 + breathe), control: CGPoint(x: cx - 32, y: mRect.midY + 34))
+                    raven.addQuadCurve(to: CGPoint(x: cx, y: mRect.midY - 26 + breathe), control: CGPoint(x: cx - 12, y: mRect.midY - 18 + breathe))
+                    raven.addLine(to: CGPoint(x: cx + 22, y: mRect.midY - 17 + breathe)) // sharp raven beak!
+                    raven.addLine(to: CGPoint(x: cx + 10, y: mRect.midY - 10 + breathe))
+                    raven.addQuadCurve(to: CGPoint(x: cx + 30, y: mRect.maxY - 6), control: CGPoint(x: cx + 26, y: mRect.midY + 24))
+                    raven.closeSubpath()
+                    ctx.fill(raven, with: .color(Color(hex: 0x05070C, opacity: store.mirrorCandleLit ? 0.85 : 0.45)))
+
+                    // Glowing eye of the reflected Raven
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: cx + 2, y: mRect.midY - 20 + breathe, width: 4.5, height: 4.5)),
+                        with: .color(store.mirrorCandleLit ? Color(hex: 0x7DD3FC) : Color(hex: 0xE2E8F0, opacity: 0.45))
+                    )
+
+                    // Jagged branching spiderweb cracks across the mirror glass
+                    var crack = Path()
+                    let origin = CGPoint(x: cx - 36, y: mRect.minY + 48)
+                    crack.move(to: origin); crack.addLine(to: CGPoint(x: cx - 8, y: mRect.minY + 66)); crack.addLine(to: CGPoint(x: cx + 28, y: mRect.minY + 94))
+                    crack.move(to: CGPoint(x: cx - 8, y: mRect.minY + 66)); crack.addLine(to: CGPoint(x: cx - 22, y: mRect.minY + 114))
+                    crack.move(to: origin); crack.addLine(to: CGPoint(x: cx - 64, y: mRect.minY + 72))
+                    ctx.stroke(crack, with: .color(Color.white.opacity(store.mirrorCandleLit ? 0.55 : 0.35)), lineWidth: 1.2)
+
+                    // Ornate antique bronze gothic arch frame
+                    ctx.stroke(arch, with: .linearGradient(
+                        Gradient(colors: [Color(hex: 0xDFB664), Color(hex: 0x7A5723), Color(hex: 0xC89B54)]),
+                        startPoint: CGPoint(x: mRect.minX, y: mRect.minY),
+                        endPoint: CGPoint(x: mRect.maxX, y: mRect.maxY)
+                    ), lineWidth: 5.5)
+
+                    // Dark marble altar ledge at bottom
+                    ctx.fill(Path(CGRect(x: cx - 108, y: h - 26, width: 216, height: 26)), with: .color(Color(hex: 0x222630)))
+                    ctx.fill(Path(CGRect(x: cx - 112, y: h - 28, width: 224, height: 5)), with: .color(Color(hex: 0x475569)))
+
+                    // Physical Black Ritual Candle on Brass Saucer when placed
+                    if store.mirrorCandlePlaced {
+                        let candleX = cx + 48
+                        let ledgeY = h - 28
+                        // Brass saucer
+                        ctx.fill(Path(ellipseIn: CGRect(x: candleX - 18, y: ledgeY - 5, width: 36, height: 8)), with: .color(Color(hex: 0xC89B54)))
+                        // Black wax body
+                        ctx.fill(Path(roundedRect: CGRect(x: candleX - 8, y: ledgeY - 40, width: 16, height: 37), cornerRadius: 3), with: .color(Color(hex: 0x18181B)))
+                        ctx.stroke(Path(roundedRect: CGRect(x: candleX - 8, y: ledgeY - 40, width: 16, height: 37), cornerRadius: 3), with: .color(Color(hex: 0x38BDF8, opacity: 0.45)), lineWidth: 1)
+                        // Wick
+                        ctx.fill(Path(CGRect(x: candleX - 1, y: ledgeY - 45, width: 2, height: 5)), with: .color(Color(hex: 0x94A3B8)))
+
+                        // Flickering Cyan-Blue Occult Flame when lit!
+                        if store.mirrorCandleLit {
+                            let sway = CGFloat(sin(t * 10.5) * 3.0)
+                            let tipY = ledgeY - 68 + CGFloat(cos(t * 13.0) * 2.0)
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: candleX - 32, y: ledgeY - 82, width: 64, height: 64)),
+                                with: .radialGradient(
+                                    Gradient(colors: [Color(hex: 0x38BDF8, opacity: 0.62), Color(hex: 0x0284C7, opacity: 0.14), .clear]),
+                                    center: CGPoint(x: candleX, y: ledgeY - 54),
+                                    startRadius: 3,
+                                    endRadius: 32
+                                )
+                            )
+                            var flame = Path()
+                            flame.move(to: CGPoint(x: candleX - 6.5, y: ledgeY - 44))
+                            flame.addQuadCurve(to: CGPoint(x: candleX + sway, y: tipY), control: CGPoint(x: candleX - 9, y: ledgeY - 58))
+                            flame.addQuadCurve(to: CGPoint(x: candleX + 6.5, y: ledgeY - 44), control: CGPoint(x: candleX + 9, y: ledgeY - 58))
+                            flame.closeSubpath()
+                            ctx.fill(flame, with: .linearGradient(
+                                Gradient(colors: [Color(hex: 0xE0F2FE), Color(hex: 0x38BDF8), Color(hex: 0x1D4ED8)]),
+                                startPoint: CGPoint(x: candleX, y: ledgeY - 44),
+                                endPoint: CGPoint(x: candleX, y: tipY)
+                            ))
+                        }
+                    }
                 }
+                .frame(height: 205)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color(hex: 0xB88A44, opacity: 0.55), lineWidth: 1.5))
             }
+
+            Text(ritualDescription)
+                .font(.system(size: 13, weight: .semibold, design: .serif))
+                .foregroundColor(Color(hex: 0xE8DFCC))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
 
             if !store.mirrorCandlePlaced {
                 VintageActionButton(

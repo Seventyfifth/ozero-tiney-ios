@@ -364,6 +364,9 @@ final class MysteryGameStore: ObservableObject {
                 narrate("На столі лежить лист Августа та нотатка про радіочастоти (перевір Щоденник).")
             }
         case "study_window":
+            if !windowWiped && selectedItem == .cloth {
+                narrate("Проведи пальцем по запотілому склу, щоб стерти пару ганчіркою!")
+            }
             activePuzzle = .windowLighthouse
         case "study_drawer_top":
             activePuzzle = .deskTopDrawer

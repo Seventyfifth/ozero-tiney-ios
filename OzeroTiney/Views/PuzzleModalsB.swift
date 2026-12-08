@@ -630,52 +630,219 @@ struct TelescopePuzzleView: View {
         store.telescopeLens == "red" && store.telescopeAzimuth == 120 && store.telescopeAltitude == 15
     }
 
+    private func wrappedDelta(_ current: Int, _ target: Int) -> CGFloat {
+        var d = (current - target + 540) % 360 - 180
+        if d < -180 { d += 360 }
+        return CGFloat(d)
+    }
+
     var body: some View {
         MysteryModalShell(title: "Латунний телескоп", subtitle: "Вежа Обсерваторії", store: store) {
-            // Circular eyepiece view
+            // Live Panning Optical Brass Eyepiece
             ZStack {
-                Circle()
-                    .fill(eyepieceColor)
-                    .frame(width: 196, height: 196)
-                    .overlay(Circle().stroke(Color(hex: 0xB88A44), lineWidth: 5))
+                Canvas { ctx, size in
+                    let w = size.width
+                    let h = size.height
+                    let cx = w * 0.5
+                    let cy = h * 0.5
 
+                    // Deep night sky tinted by optical glass filter
+                    let skyTop: Color
+                    let skyBot: Color
+                    switch store.telescopeLens {
+                    case "blue":
+                        skyTop = Color(hex: 0x051328)
+                        skyBot = Color(hex: 0x10325A)
+                    case "red":
+                        skyTop = Color(hex: 0x22060C)
+                        skyBot = Color(hex: 0x4A121D)
+                    default:
+                        skyTop = Color(hex: 0x06090F)
+                        skyBot = Color(hex: 0x141C29)
+                    }
+                    ctx.fill(
+                        Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                        with: .linearGradient(
+                            Gradient(colors: [skyTop, skyBot]),
+                            startPoint: CGPoint(x: cx, y: 0),
+                            endPoint: CGPoint(x: cx, y: h)
+                        )
+                    )
+
+                    // Panning ambient starfield shifted smoothly by azimuth & altitude
+                    let azOffset = CGFloat(store.telescopeAzimuth) * 2.4
+                    let altOffset = CGFloat(store.telescopeAltitude) * 2.8
+                    for i in 0..<36 {
+                        let baseX = CGFloat((i * 73 + 19) % 360) * 2.4
+                        let baseY = CGFloat((i * 47 + 11) % 240) * 1.4
+                        let sx = (baseX - azOffset).truncatingRemainder(dividingBy: w)
+                        let px = sx < 0 ? sx + w : sx
+                        let sy = (baseY + altOffset).truncatingRemainder(dividingBy: h)
+                        let py = sy < 0 ? sy + h : sy
+                        let sr: CGFloat = (i % 4 == 0) ? 2.4 : 1.3
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: px, y: py, width: sr, height: sr)),
+                            with: .color(Color.white.opacity(i % 3 == 0 ? 0.65 : 0.30))
+                        )
+                    }
+
+                    // Horizon lake surface enters view when looking low (altitude <= 25)
+                    let horizonY = cy + CGFloat(store.telescopeAltitude - 12) * 4.5
+                    if horizonY < h {
+                        ctx.fill(
+                            Path(CGRect(x: 0, y: horizonY, width: w, height: h - horizonY)),
+                            with: .color(Color.black.opacity(0.62))
+                        )
+                        var horLine = Path()
+                        horLine.move(to: CGPoint(x: 0, y: horizonY))
+                        horLine.addLine(to: CGPoint(x: w, y: horizonY))
+                        ctx.stroke(horLine, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
+                    }
+
+                    // BLUE LENS: Soaring Bird Constellation drifting into center near 240° / 35°
+                    if store.telescopeLens == "blue" {
+                        let dx = -wrappedDelta(store.telescopeAzimuth, 240) * 3.8
+                        let dy = CGFloat(store.telescopeAltitude - 35) * 3.8
+                        if abs(dx) < w * 0.85 && abs(dy) < h * 0.85 {
+                            let bx = cx + dx
+                            let by = cy + dy
+                            let pts: [CGPoint] = [
+                                CGPoint(x: bx - 54, y: by - 10), // left wingtip
+                                CGPoint(x: bx - 22, y: by - 26), // left shoulder
+                                CGPoint(x: bx, y: by - 4),       // heart (Sun XII)
+                                CGPoint(x: bx + 24, y: by - 28), // right shoulder
+                                CGPoint(x: bx + 56, y: by - 8),  // right wingtip
+                                CGPoint(x: bx, y: by + 32),      // tail (Raven VIII)
+                                CGPoint(x: bx - 2, y: by - 36)   // head (Moon IV)
+                            ]
+                            var lines = Path()
+                            lines.move(to: pts[0]); lines.addLine(to: pts[1]); lines.addLine(to: pts[2])
+                            lines.addLine(to: pts[3]); lines.addLine(to: pts[4])
+                            lines.move(to: pts[6]); lines.addLine(to: pts[2]); lines.addLine(to: pts[5])
+                            ctx.stroke(lines, with: .color(Color(hex: 0x7DD3FC, opacity: isBlueFocus ? 0.92 : 0.35)), lineWidth: isBlueFocus ? 2.0 : 1.1)
+
+                            for p in pts {
+                                ctx.fill(
+                                    Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)),
+                                    with: .radialGradient(
+                                        Gradient(colors: [Color(hex: 0xBAE6FD, opacity: isBlueFocus ? 0.85 : 0.35), .clear]),
+                                        center: p,
+                                        startRadius: 1,
+                                        endRadius: 7
+                                    )
+                                )
+                                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5)), with: .color(.white))
+                            }
+                        }
+                    }
+
+                    // RED LENS: Distant Island Gothic Clock Tower drifting into center near 120° / 15°
+                    if store.telescopeLens == "red" {
+                        let dx = -wrappedDelta(store.telescopeAzimuth, 120) * 3.8
+                        let dy = CGFloat(store.telescopeAltitude - 15) * 3.8
+                        if abs(dx) < w * 0.85 && abs(dy) < h * 0.85 {
+                            let tx = cx + dx
+                            let ty = cy + dy
+                            // Island base silhouette
+                            var isl = Path()
+                            isl.move(to: CGPoint(x: tx - 64, y: ty + 52))
+                            isl.addQuadCurve(to: CGPoint(x: tx + 64, y: ty + 52), control: CGPoint(x: tx, y: ty + 24))
+                            isl.closeSubpath()
+                            ctx.fill(isl, with: .color(Color(hex: 0x19050A)))
+                            // Tall gothic stone clock tower
+                            ctx.fill(Path(CGRect(x: tx - 22, y: ty - 34, width: 44, height: 84)), with: .color(Color(hex: 0x2C0B13)))
+                            var spire = Path()
+                            spire.move(to: CGPoint(x: tx - 26, y: ty - 34))
+                            spire.addLine(to: CGPoint(x: tx, y: ty - 68))
+                            spire.addLine(to: CGPoint(x: tx + 26, y: ty - 34))
+                            spire.closeSubpath()
+                            ctx.fill(spire, with: .color(Color(hex: 0x1F060B)))
+
+                            // Glowing crimson clock dial set strictly to 03:45!
+                            let dialR: CGFloat = 17
+                            ctx.fill(Path(ellipseIn: CGRect(x: tx - dialR, y: ty - 14 - dialR, width: dialR * 2, height: dialR * 2)), with: .color(Color(hex: 0xFCA5A5, opacity: isRedFocus ? 0.92 : 0.45)))
+                            ctx.stroke(Path(ellipseIn: CGRect(x: tx - dialR, y: ty - 14 - dialR, width: dialR * 2, height: dialR * 2)), with: .color(Color(hex: 0x7F1D1D)), lineWidth: 2)
+                            let dCenter = CGPoint(x: tx, y: ty - 14)
+                            // Hour hand (~3:45 -> 112.5° clockwise from 12, i.e. slightly below right)
+                            var hHand = Path()
+                            hHand.move(to: dCenter)
+                            hHand.addLine(to: CGPoint(x: dCenter.x + 9, y: dCenter.y + 4))
+                            ctx.stroke(hHand, with: .color(Color(hex: 0x2A070C)), lineWidth: 2.5)
+                            // Minute hand (45m -> pointing left at 9)
+                            var mHand = Path()
+                            mHand.move(to: dCenter)
+                            mHand.addLine(to: CGPoint(x: dCenter.x - 13, y: dCenter.y))
+                            ctx.stroke(mHand, with: .color(Color(hex: 0x2A070C)), lineWidth: 1.8)
+                        }
+                    }
+
+                    // Precision Optical Crosshairs & Edge Vignette
+                    var cross = Path()
+                    cross.move(to: CGPoint(x: cx, y: 10)); cross.addLine(to: CGPoint(x: cx, y: cy - 16))
+                    cross.move(to: CGPoint(x: cx, y: cy + 16)); cross.addLine(to: CGPoint(x: cx, y: h - 10))
+                    cross.move(to: CGPoint(x: 10, y: cy)); cross.addLine(to: CGPoint(x: cx - 16, y: cy))
+                    cross.move(to: CGPoint(x: cx + 16, y: cy)); cross.addLine(to: CGPoint(x: w - 10, y: cy))
+                    ctx.stroke(cross, with: .color(Color(hex: 0xE2C799, opacity: 0.28)), lineWidth: 1.0)
+                    ctx.stroke(Path(ellipseIn: CGRect(x: cx - 16, y: cy - 16, width: 32, height: 32)), with: .color(Color(hex: 0xE2C799, opacity: 0.35)), lineWidth: 1.0)
+
+                    // Circular optical lens vignette
+                    ctx.fill(
+                        Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                        with: .radialGradient(
+                            Gradient(colors: [.clear, .clear, Color.black.opacity(0.68)]),
+                            center: CGPoint(x: cx, y: cy),
+                            startRadius: w * 0.28,
+                            endRadius: w * 0.52
+                        )
+                    )
+                }
+                .frame(width: 214, height: 214)
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color(hex: 0xE5BE6C), Color(hex: 0x7A5722), Color(hex: 0xC89B54)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 6
+                        )
+                )
+                .shadow(color: .black.opacity(0.65), radius: 14, y: 6)
+
+                // Crisp discovery readout overlay when snapped on target
                 if isBlueFocus {
-                    VStack(spacing: 6) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 30))
-                            .foregroundColor(Color(hex: 0x93C5FD))
+                    VStack(spacing: 4) {
+                        Spacer()
                         Text("СУЗІР'Я ПТАХА")
-                            .font(.system(size: 11, weight: .black, design: .serif))
-                            .foregroundColor(.white)
-                        Text("Сонце: XII (0)\nМісяць: IV (4)\nВорон: VIII (8)")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .font(.system(size: 10.5, weight: .black, design: .serif))
+                            .foregroundColor(Color(hex: 0xE0F2FE))
+                        Text("Сонце: XII • Місяць: IV • Ворон: VIII")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .foregroundColor(Color(hex: 0xBAE6FD))
-                            .multilineTextAlignment(.center)
                     }
+                    .padding(.bottom, 16)
+                    .frame(width: 196, height: 214)
                 } else if isRedFocus {
-                    VStack(spacing: 6) {
-                        Image(systemName: "clock.fill")
-                            .font(.system(size: 28))
-                            .foregroundColor(Color(hex: 0xFCA5A5))
-                        Text("ВЕЖА ОСТРОВА")
-                            .font(.system(size: 11, weight: .black, design: .serif))
-                            .foregroundColor(.white)
-                        Text("Час: 03:45\nМелодія: Ре–Фа–Соль\nЛя–Соль–Фа–До (+2)")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    VStack(spacing: 3) {
+                        Spacer()
+                        Text("ВЕЖА ОСТРОВА • 03:45")
+                            .font(.system(size: 10.5, weight: .black, design: .serif))
+                            .foregroundColor(Color(hex: 0xFEE2E2))
+                        Text("Ре–Фа–Соль–Ля–Соль–Фа–До (+2)")
+                            .font(.system(size: 9.2, weight: .bold, design: .monospaced))
                             .foregroundColor(Color(hex: 0xFECACA))
-                            .multilineTextAlignment(.center)
                     }
-                } else {
-                    VStack(spacing: 5) {
-                        Image(systemName: "moon.stars")
-                            .font(.system(size: 28))
-                            .foregroundColor(.white.opacity(0.35))
-                        Text(store.telescopeLens == "none" ? "Встав кольорову лінзу" : "Лише туман і темне небо…")
-                            .font(.system(size: 11.5, design: .serif))
-                            .foregroundColor(.white.opacity(0.65))
-                            .multilineTextAlignment(.center)
-                            .frame(width: 140)
-                    }
+                    .padding(.bottom, 16)
+                    .frame(width: 196, height: 214)
+                } else if store.telescopeLens == "none" {
+                    Text("Встав кольорову лінзу")
+                        .font(.system(size: 11, weight: .semibold, design: .serif))
+                        .foregroundColor(.white.opacity(0.75))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.black.opacity(0.55), in: Capsule())
                 }
             }
 
@@ -712,14 +879,6 @@ struct TelescopePuzzleView: View {
             }
             .font(.system(size: 11.5, weight: .bold, design: .monospaced))
             .foregroundColor(Color(hex: 0xD4A855))
-        }
-    }
-
-    private var eyepieceColor: Color {
-        switch store.telescopeLens {
-        case "blue": return Color(hex: 0x0B1E38)
-        case "red":  return Color(hex: 0x300D14)
-        default:     return Color(hex: 0x0A0E14)
         }
     }
 
