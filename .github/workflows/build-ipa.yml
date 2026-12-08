@@ -1,0 +1,53 @@
+name: Build OzeroTiney IPA
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned iOS Release archive
+        run: |
+          set -o pipefail
+          xcodebuild clean archive \
+            -project OzeroTiney.xcodeproj \
+            -scheme OzeroTiney \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$PWD/build/OzeroTiney.xcarchive" \
+            SKIP_INSTALL=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package OzeroTiney.ipa
+        run: |
+          mkdir -p "$PWD/build/Payload"
+          cp -R "$PWD/build/OzeroTiney.xcarchive/Products/Applications/OzeroTiney.app" "$PWD/build/Payload/"
+          cd "$PWD/build"
+          zip -r -y OzeroTiney.ipa Payload
+          ls -lh OzeroTiney.ipa
+
+      - name: Upload OzeroTiney.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OzeroTiney-IPA
+          path: build/OzeroTiney.ipa
+          if-no-files-found: error
